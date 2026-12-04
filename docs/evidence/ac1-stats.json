@@ -1,0 +1,24 @@
+{
+  "as_of": "2026-03-06T18:00:00Z",
+  "window": {
+    "org_id": null,
+    "site_id": null,
+    "published_from": null,
+    "published_to": null
+  },
+  "requirement_total": 6,
+  "responded_count": 4,
+  "pending_count": 2,
+  "first_response_median_hours": 4.0,
+  "over_24h_count": 1,
+  "response_samples_hours": [
+    1.0,
+    3.0,
+    5.0,
+    26.0
+  ],
+  "pending_breakdown": {
+    "never_contacted": 1,
+    "system_auto_only": 1
+  }
+}

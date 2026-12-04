@@ -1,0 +1,88 @@
+{
+  "dataset": [
+    {
+      "key": "req-1",
+      "title": "企业会员空间年度续约咨询",
+      "published_at": "2026-03-02T09:00:00+00:00",
+      "channel": "phone",
+      "contacted_at": "2026-03-02T10:00:00+00:00",
+      "response_hours": 1.0,
+      "effective": true,
+      "note": "发布后 1 小时电话联系"
+    },
+    {
+      "key": "req-2",
+      "title": "多站点会员权益同步咨询",
+      "published_at": "2026-03-02T14:00:00+00:00",
+      "channel": "wecom",
+      "contacted_at": "2026-03-02T17:00:00+00:00",
+      "response_hours": 3.0,
+      "effective": true,
+      "note": "发布后 3 小时企业微信沟通"
+    },
+    {
+      "key": "req-3",
+      "title": "会员积分开放接口对接咨询",
+      "published_at": "2026-03-03T09:30:00+00:00",
+      "channel": "visit",
+      "contacted_at": "2026-03-03T14:30:00+00:00",
+      "response_hours": 5.0,
+      "effective": true,
+      "note": "发布后 5 小时上门拜访"
+    },
+    {
+      "key": "req-4",
+      "title": "会员数据看板定制询价",
+      "published_at": "2026-03-03T15:00:00+00:00",
+      "channel": "phone",
+      "contacted_at": "2026-03-04T17:00:00+00:00",
+      "response_hours": 26.0,
+      "effective": true,
+      "note": "发布后 26 小时才电话联系"
+    },
+    {
+      "key": "req-5",
+      "title": "小程序会员卡样式调整咨询",
+      "published_at": "2026-03-04T10:00:00+00:00",
+      "channel": "none",
+      "contacted_at": "none",
+      "response_hours": null,
+      "effective": false,
+      "note": "至今未响应"
+    },
+    {
+      "key": "req-6",
+      "title": "会员等级规则配置咨询",
+      "published_at": "2026-03-05T11:00:00+00:00",
+      "channel": "system_auto",
+      "contacted_at": "2026-03-05T13:00:00+00:00",
+      "response_hours": null,
+      "effective": false,
+      "note": "对照需求：只收到系统自动消息"
+    }
+  ],
+  "metrics": {
+    "as_of": "2026-03-06T18:00:00Z",
+    "window": {
+      "org_id": null,
+      "site_id": null,
+      "published_from": null,
+      "published_to": null
+    },
+    "requirement_total": 6,
+    "responded_count": 4,
+    "pending_count": 2,
+    "first_response_median_hours": 4.0,
+    "over_24h_count": 1,
+    "response_samples_hours": [
+      1.0,
+      3.0,
+      5.0,
+      26.0
+    ],
+    "pending_breakdown": {
+      "never_contacted": 1,
+      "system_auto_only": 1
+    }
+  }
+}

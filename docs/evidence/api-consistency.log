@@ -1,0 +1,20 @@
+{
+  "shared_keys": [
+    "as_of",
+    "window",
+    "requirement_total",
+    "responded_count",
+    "pending_count",
+    "first_response_median_hours",
+    "over_24h_count",
+    "response_samples_hours",
+    "pending_breakdown"
+  ],
+  "consistent": true,
+  "median_hours_stats": 4.0,
+  "median_hours_dashboard": 4.0,
+  "pending_count_stats": 2,
+  "pending_count_dashboard": 2,
+  "over_24h_count_stats": 1,
+  "over_24h_count_dashboard": 1
+}

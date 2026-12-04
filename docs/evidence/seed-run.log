@@ -1,0 +1,45 @@
+== 构造数据（全部为虚构样例，没有任何真实企业或个人信息） ==
+需求      发布时间(UTC)                 渠道           联系时间(UTC)                     响应小时
+req-1   2026-03-02T09:00:00+00:00 phone        2026-03-02T10:00:00+00:00     1.00
+req-2   2026-03-02T14:00:00+00:00 wecom        2026-03-02T17:00:00+00:00     3.00
+req-3   2026-03-03T09:30:00+00:00 visit        2026-03-03T14:30:00+00:00     5.00
+req-4   2026-03-03T15:00:00+00:00 phone        2026-03-04T17:00:00+00:00    26.00
+req-5   2026-03-04T10:00:00+00:00 none         none                             -
+req-6   2026-03-05T11:00:00+00:00 system_auto  2026-03-05T13:00:00+00:00        -
+
+== 统计结果（口径见 METHODOLOGY.md） ==
+统计时刻(UTC)       : 2026-03-06T18:00:00+00:00
+需求总数            : 6
+已响应              : 4
+待响应              : 2（从未联系 1，仅系统自动消息 1）
+首次响应中位数(小时) : 4.0
+超过 24.0 小时才响应 : 1
+响应样本(小时)      : [1.0, 3.0, 5.0, 26.0]
+
+== 需求统计接口响应体 ==
+{
+  "as_of": "2026-03-06T18:00:00Z",
+  "window": {
+    "org_id": null,
+    "site_id": null,
+    "published_from": null,
+    "published_to": null
+  },
+  "requirement_total": 6,
+  "responded_count": 4,
+  "pending_count": 2,
+  "first_response_median_hours": 4.0,
+  "over_24h_count": 1,
+  "response_samples_hours": [
+    1.0,
+    3.0,
+    5.0,
+    26.0
+  ],
+  "pending_breakdown": {
+    "never_contacted": 1,
+    "system_auto_only": 1
+  }
+}
+
+已写出 docs\evidence\seed-result.json
