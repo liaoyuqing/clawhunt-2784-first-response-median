@@ -37,10 +37,10 @@ alembic 1.14.0、uvicorn 0.34.0、psycopg 3.2.3、pydantic 2.10.4、pytest 8.4.2
 python -m pytest -q
 ```
 
-预期末尾汇总行为：
+预期末尾汇总行为（本次实测）：
 
 ```text
-26 passed in 1.52s
+26 passed in 1.28s
 ```
 
 （耗时会随机器浮动，`26 passed` 与退出码 0 是硬指标；真实输出见 `RUN-REPORT.md` 与
