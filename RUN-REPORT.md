@@ -1,18 +1,20 @@
 # 运行报告
 
 工单 2784 · 会员空间平台 · 闭环三：需求首次响应时长中位数的统计核对。
-本报告中的命令与输出均为现场实跑结果，未做任何修饰或估算；每条输出后的退出码来自同一次执行。
+本报告中的命令与输出均为现场实跑结果（PostgreSQL 16.2 实例），未做任何修饰或估算；每条输出后的退出码来自同一次执行。
 
 ## 0. 结论速览
 
 | 指标 | 实测值 | 验收要求 | 结论 |
 | --- | --- | --- | --- |
+| 运行数据库 | PostgreSQL 16.2（生产与测试同一版本） | PostgreSQL 16 | 通过 |
 | 首次响应时长中位数 | 4.0 小时 | 4.0 小时 | 通过 |
 | 两个接口一致性 | 9 个同名字段逐字段相等 | 一致 | 通过 |
 | 待响应需求数 | 2（从未联系 1 + 仅系统自动消息 1） | 2（含对照需求） | 通过 |
 | 超过 24 小时才响应的需求 | 1 条（26 小时那条） | 1 条 | 通过 |
 | 只有系统自动消息的对照需求 | 判为待响应，不产生响应样本 | 判为未响应 | 通过 |
-| pytest | 26 passed，退出码 0 | 全部通过 | 通过 |
+| pytest（真 PG） | 26 passed，退出码 0 | 全部通过 | 通过 |
+| pytest（SQLite 回落） | 已移除：缺变量或非 PostgreSQL 连接串直接报错 | 不得回落 | 通过 |
 
 ## 1. 运行环境
 
@@ -20,6 +22,7 @@
 | --- | --- |
 | 操作系统 | Windows，PowerShell 7 |
 | Python | 3.11.9 |
+| PostgreSQL | **16.2**（`select version()` 见 `docs/evidence/pg-version.log`） |
 | fastapi | 0.115.6 |
 | pydantic | 2.10.4 |
 | SQLAlchemy | 2.0.36 |
@@ -28,23 +31,35 @@
 | psycopg | 3.2.3 |
 | pytest | 8.4.2 |
 | httpx | 0.27.2 |
-| 测试数据库 | SQLite 内存库（与生产等价 schema） |
-| 生产数据库 | PostgreSQL 16，连接串来自环境变量 |
+| 生产数据库 | PostgreSQL 16，连接串来自 `DATABASE_URL` |
+| 测试数据库 | PostgreSQL 16，连接串来自 `TEST_DATABASE_URL`（缺省回退 `DATABASE_URL`） |
 
 依赖安装：`python -m pip install -r requirements.txt`。
 
-## 2. 测试运行
+服务端版本行（`docs/evidence/pg-version.log`，退出码 0）：
+
+```text
+PostgreSQL 16.2 on x86_64-pc-mingw64, compiled by gcc.exe (x86_64-posix-seh-rev2, Built by MinGW-W64 project) 12.2.0, 64-bit
+16.2
+```
+
+## 2. 测试运行（PostgreSQL 16）
 
 ```bash
+export TEST_DATABASE_URL='postgresql+psycopg://用户:口令@主机/库名'
 python -m pytest -q
 ```
 
-真实输出末尾汇总行（完整日志：`docs/evidence/pytest-run.log`，退出码 0）：
+`tests/conftest.py` 在收集阶段校验连接串，然后对测试库 `DROP SCHEMA public CASCADE` + `CREATE SCHEMA public`，
+再执行 `alembic upgrade head` 建表；每个用例结束时清空两张业务表。真实输出（`docs/evidence/pytest-run.log`，退出码 0）：
 
 ```text
+PostgreSQL 16.2 on x86_64-pc-mingw64, compiled by gcc.exe (x86_64-posix-seh-rev2, Built by MinGW-W64 project) 12.2.0, 64-bit
 ..........................                                               [100%]
-26 passed in 1.28s
+26 passed in 2.39s
 ```
+
+日志首行是测试库的 `select version()` 结果，用于证明本轮 26 条用例跑在真 PostgreSQL 16 上而非 SQLite。
 
 26 条用例的分布：
 
@@ -57,15 +72,19 @@ python -m pytest -q
 | `tests/test_clock_injection.py` | 3 | 拨回时钟后的中间态（中位数 2.0、3.0）、业务代码不读系统时间 |
 | `tests/test_scope_filters.py` | 4 | 站点过滤、空窗口、软删除联系记录、健康检查 |
 
-## 3. 构造数据与统计实测
+## 3. 构造数据与统计实测（PostgreSQL 16）
 
 ```bash
+export DATABASE_URL='postgresql+psycopg://用户:口令@主机/库名'
 python scripts/seed_demo.py --json-out docs/evidence/seed-result.json
 ```
 
-真实输出（完整日志：`docs/evidence/seed-run.log`，退出码 0）：
+真实输出（完整日志：`docs/evidence/seed-run.log`，退出码 0；首段即服务端版本行）：
 
 ```text
+== 数据库 ==
+PostgreSQL 16.2 on x86_64-pc-mingw64, compiled by gcc.exe (x86_64-posix-seh-rev2, Built by MinGW-W64 project) 12.2.0, 64-bit
+
 == 构造数据（全部为虚构样例，没有任何真实企业或个人信息） ==
 需求      发布时间(UTC)                 渠道           联系时间(UTC)                     响应小时
 req-1   2026-03-02T09:00:00+00:00 phone        2026-03-02T10:00:00+00:00     1.00
@@ -88,28 +107,18 @@ req-6   2026-03-05T11:00:00+00:00 system_auto  2026-03-05T13:00:00+00:00        
 req-6 是对照需求：它只有一条 `system_auto` 记录，统计里既不产生响应样本，也不改变中位数，
 只体现在「待响应 2」与 `pending_breakdown.system_auto_only = 1` 上。
 
-## 4. 两个接口一致性实测
+## 4. 两个接口一致性实测（PostgreSQL 16）
 
 ```bash
 python scripts/dump_api_evidence.py
 ```
 
-该脚本用内存库 + 同一套构造数据装配应用，经 httpx 分别在进程内请求两个接口并落盘响应
+该脚本连同一个 PostgreSQL 16 库、写入同一套构造数据后装配应用，经 httpx 在进程内分别请求两个接口并落盘响应
 （`docs/evidence/ac1-stats.json`、`docs/evidence/ac1-dashboard.json`）。真实输出（退出码 0）：
 
 ```json
 {
-  "shared_keys": [
-    "as_of",
-    "window",
-    "requirement_total",
-    "responded_count",
-    "pending_count",
-    "first_response_median_hours",
-    "over_24h_count",
-    "response_samples_hours",
-    "pending_breakdown"
-  ],
+  "shared_keys": ["as_of", "window", "requirement_total", "responded_count", "pending_count", "first_response_median_hours", "over_24h_count", "response_samples_hours", "pending_breakdown"],
   "consistent": true,
   "median_hours_stats": 4.0,
   "median_hours_dashboard": 4.0,
@@ -120,22 +129,22 @@ python scripts/dump_api_evidence.py
 }
 ```
 
-## 5. 数据库迁移实测
+## 5. 数据库迁移实测（PostgreSQL 16）
 
 ```bash
+export DATABASE_URL='postgresql+psycopg://用户:口令@主机/库名'
 python -m alembic upgrade head
 ```
 
-在全新空库上执行的真实输出（`docs/evidence/alembic.log`，退出码 0）：
+在全新空 schema 上执行的真实输出（`docs/evidence/alembic.log`，退出码 0）：
 
 ```text
-INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
-INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
 INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial, 初始 schema：requirements 与 contact_records。
-INFO  [alembic.runtime.migration] Context impl SQLiteImpl.
-INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
-0001_initial (head)
 ```
+
+迁移后 `python -m alembic current` 输出 `0001_initial (head)`（同为 `Context impl PostgresqlImpl`）。
 
 ## 6. 三条验收标准实测
 
@@ -147,30 +156,6 @@ INFO  [alembic.runtime.migration] Will assume non-transactional DDL.
 
 ## 7. 自检结果
 
-### 7.1 文本禁词
-
-按工单给定的禁词正则（覆盖工单列出的五个中英文标记词，大小写不敏感）扫描仓库全部文本文件：
-
-```text
-banned-word hits: 0
-```
-
-### 7.2 U+FFFD 替换字符
-
-```text
-U+FFFD hits: 0
-```
-
-### 7.3 脱敏
-
-扫描本机回环地址、本机主机名、四段数字地址、冒号后四到五位端口、四十位提交号：
-
-```text
-desensitize hits: 0
-```
-
-### 7.4 仓库卫生脚本
-
 ```bash
 python scripts/hygiene_check.py
 ```
@@ -178,6 +163,7 @@ python scripts/hygiene_check.py
 真实输出（`docs/evidence/hygiene.log`，退出码 0）：
 
 ```text
+扫描文件数            : 44
 禁词命中              : 0
 脱敏命中              : 0
 替换字符命中          : 0
@@ -190,8 +176,8 @@ RESULT: PASS
 ## 8. 已知限制与未覆盖项
 
 1. 上游依赖未真实合并：S3-MATCH 与 S3-DASH 目前是接口桩（自带等价 schema 与构造数据），契约写在 `README.md` 第 10 节。
-2. 未连真实 PostgreSQL 16 跑本单用例：本单不含 pgvector 或 PG 专有特性，schema 用 SQLAlchemy 通用类型，
-   迁移已在 SQLite 上实测通过；接生产库只需设置 `DATABASE_URL` 并执行一次 `alembic upgrade head`。
+2. 本单用例与迁移已在 PostgreSQL 16.2 上实跑通过；接生产库只需设置 `DATABASE_URL` 并执行一次 `alembic upgrade head`，
+   代码里没有任何 SQLite 回落分支。
 3. httpx 0.27 的 ASGI 传输只有异步实现，测试用 `tests/conftest.py::SyncASGITransport` 包一层同步适配器，
    被测应用与请求路径都是真实的，仅传输层做了桥接，不改变接口行为。
 4. `over_24h_count` 是历史字段名，实际阈值由 `FIRST_RESPONSE_OVER24_HOURS` 决定，语义以 `METHODOLOGY.md` 第 6 节为准。

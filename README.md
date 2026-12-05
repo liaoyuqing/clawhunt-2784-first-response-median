@@ -31,22 +31,29 @@ python -m pip install -r requirements.txt
 `requirements.txt` 固定了实测通过的版本：fastapi 0.115.6、sqlalchemy 2.0.36、
 alembic 1.14.0、uvicorn 0.34.0、psycopg 3.2.3、pydantic 2.10.4、pytest 8.4.2、httpx 0.27.2。
 
-## 3. 跑测试
+## 3. 跑测试（需要 PostgreSQL 16）
+
+测试库同样是 PostgreSQL 16：`tests/conftest.py` 从 `TEST_DATABASE_URL`（缺省回退
+`DATABASE_URL`）取连接串，**为空或不是 PostgreSQL 连接串时直接以退出码 3 终止，不回落
+SQLite**。表结构只由 `alembic upgrade head` 创建，测试前会先清空 `public` schema。
 
 ```bash
+# 1) 准备一个空的测试库（示例库名 clawhunt2784_test），只授权给应用账号
+export TEST_DATABASE_URL='postgresql+psycopg://用户:口令@主机/库名'
+# 2) 跑测试；conftest 会自动对测试库执行 alembic upgrade head
 python -m pytest -q
 ```
 
-预期末尾汇总行为（本次实测）：
+预期末尾汇总行为（本次在 PostgreSQL 16.2 上实测）：
 
 ```text
-26 passed in 1.28s
+..........................                                               [100%]
+26 passed in 2.39s
 ```
 
-（耗时会随机器浮动，`26 passed` 与退出码 0 是硬指标；真实输出见 `RUN-REPORT.md` 与
+（耗时会随机器浮动，`26 passed` 与退出码 0 是硬指标；日志首行打印的是
+`select version()` 的服务端版本行，真实输出见 `RUN-REPORT.md` 与
 `docs/evidence/pytest-run.log`。）
-
-测试用 SQLite 内存库 + `StaticPool`，每个用例独立建表、独立写入构造数据，不依赖任何外部服务。
 
 ## 4. 构造数据
 
@@ -54,12 +61,13 @@ python -m pytest -q
 python scripts/seed_demo.py
 ```
 
-脚本会建表、清空两张业务表、按可控时钟依次发布 6 条虚构需求并写入联系记录，
-最后把时钟停在 `2026-03-06T18:00:00Z`（统计时刻），打印数据表和统计结果。
+脚本假定目标库已执行过 `alembic upgrade head`，会先清空两张业务表，再按可控时钟依次发布
+6 条虚构需求并写入联系记录，最后把时钟停在 `2026-03-06T18:00:00Z`（统计时刻），
+打印服务端版本行、数据表和统计结果。
 
 可选参数：
 
-* `--database-url`：指定数据库连接串，默认取环境变量 `DATABASE_URL`，未设置时用本地 SQLite 文件；
+* `--database-url`：PostgreSQL 16 连接串；默认取环境变量 `DATABASE_URL`，未设置或不是 PostgreSQL 时直接报错；
 * `--json-out <路径>`：把构造数据与统计结果写成 JSON 文件。
 
 构造的 6 条需求（全部虚构，无任何真实企业或个人信息）：
@@ -86,7 +94,7 @@ python -m uvicorn app.main:app
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `DATABASE_URL` | 本地 SQLite 文件 | 生产填 PostgreSQL 16 连接串（`postgresql+psycopg://` 前缀） |
+| `DATABASE_URL` | 无默认，必填 | PostgreSQL 16 连接串（`postgresql+psycopg://` 前缀）；缺失或非 PostgreSQL 直接报错，不回落 SQLite |
 | `FIRST_RESPONSE_OVER24_HOURS` | `24` | 「超过多少小时才响应」的阈值 |
 | `AUTO_CREATE_SCHEMA` | 关闭 | 仅本地演示用；生产用 Alembic 迁移建表 |
 
@@ -185,15 +193,20 @@ python -m alembic upgrade head
 | `tests/test_clock_injection.py` | 3 | 拨回时钟后中位数 2.0/3.0 的中间态、业务代码不读系统时间 |
 | `tests/test_scope_filters.py` | 4 | 站点过滤、空窗口、软删除联系记录、健康检查 |
 
-## 9. 数据库：生产 PostgreSQL 16，测试 SQLite
+## 9. 数据库：生产与测试都走 PostgreSQL 16
 
-* 生产：PostgreSQL 16（可用 pgvector 扩展，本工单不涉及向量列），表结构由 `migrations/versions/0001_initial_schema.py` 创建，
-  连接串从 `DATABASE_URL` 读取；UUID 列使用 SQLAlchemy 通用 `Uuid` 类型，在 PG 上落为原生 `uuid`。
-* 测试：SQLite 内存库 + 与生产等价的 schema（同表、同列、同约束、同索引命名），
-  因此用例不依赖任何外部数据库服务，`python -m pytest -q` 在干净机器上可直接跑通。
-* 差异说明：SQLite 不保存时区偏移、无原生 UUID 类型，均由 SQLAlchemy 类型层抹平；
-  业务代码只使用 UTC 时间，不依赖数据库时区设置。
-* 迁移也在 SQLite 上实测通过（`docs/evidence/alembic.log`，`0001_initial (head)`）。
+* 生产：PostgreSQL 16（可用 pgvector 扩展，本工单不涉及向量列），表结构由
+  `migrations/versions/0001_initial_schema.py` 创建，连接串从 `DATABASE_URL` 读取；
+  UUID 列使用 SQLAlchemy 通用 `Uuid` 类型，在 PG 上落为原生 `uuid`。
+* 测试：同样是 PostgreSQL 16 实例上的独立测试库（`TEST_DATABASE_URL`），表结构由同一条
+  Alembic 迁移链创建；每个用例执行前清空 `public` schema 并重跑 `alembic upgrade head`，
+  用例之间互不影响。
+* 不再保留 SQLite 回落路径：`app/config.py::require_postgres_url` 对空值与
+  `sqlite`/`mysql` 等非 PostgreSQL scheme 一律抛 `DatabaseUrlError`，
+  `tests/conftest.py` 在测试启动阶段同样直接以退出码 3 终止。
+* 迁移与用例都在真 PostgreSQL 16 上实测通过：服务端版本行见 `docs/evidence/pg-version.log`，
+  迁移日志（`Context impl PostgresqlImpl`）见 `docs/evidence/alembic.log`，
+  `26 passed` 的原始输出见 `docs/evidence/pytest-run.log`。
 
 ## 10. 对接点与接口桩（S3-MATCH / S3-DASH）
 

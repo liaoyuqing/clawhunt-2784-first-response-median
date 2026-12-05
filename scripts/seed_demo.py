@@ -1,8 +1,10 @@
-"""构造数据脚本：建表、按可控时钟写入 6 条虚构需求与联系记录，并打印统计结果。
+"""构造数据脚本：向已迁移的 PostgreSQL 16 库写入 6 条虚构需求与联系记录，并打印统计结果。
+
+前置：DATABASE_URL 指向 PostgreSQL 16，且已执行 alembic upgrade head。
 
 用法：
     python scripts/seed_demo.py
-    python scripts/seed_demo.py --database-url sqlite+pysqlite:///./var/demo.sqlite3
+    python scripts/seed_demo.py --database-url postgresql+psycopg://用户:口令@主机/库名
     python scripts/seed_demo.py --json-out docs/evidence/seed-result.json
 """
 from __future__ import annotations
@@ -16,9 +18,11 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from sqlalchemy import text  # noqa: E402
+
 from app.clock import ControllableClock  # noqa: E402
 from app.config import Settings  # noqa: E402
-from app.db import build_engine, build_session_factory, create_schema  # noqa: E402
+from app.db import build_engine, build_session_factory  # noqa: E402
 from app.demo_data import (  # noqa: E402
     ANALYSIS_TIME,
     build_demo_dataset,
@@ -27,22 +31,6 @@ from app.demo_data import (  # noqa: E402
 )
 from app.schemas import RequirementResponseStats  # noqa: E402
 from app.services.response_metrics import compute_response_metrics  # noqa: E402
-
-SQLITE_PREFIX = "sqlite+pysqlite:///"
-
-
-def prepare_sqlite_directory(database_url: str) -> None:
-    """本地 SQLite 文件库先把目录建好，避免首次运行报无法打开数据库。"""
-    if not database_url.startswith(SQLITE_PREFIX):
-        return
-    target = database_url[len(SQLITE_PREFIX):]
-    if not target or target.startswith(":memory:"):
-        return
-    path = Path(target)
-    if not path.is_absolute():
-        path = PROJECT_ROOT / path
-    path.parent.mkdir(parents=True, exist_ok=True)
-
 
 def format_hours(value: float | None) -> str:
     return "-" if value is None else format(value, ".2f")
@@ -53,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--database-url",
         default=None,
-        help="数据库连接串；默认取 DATABASE_URL，未设置时用本地 SQLite 文件",
+        help="PostgreSQL 16 连接串；默认取 DATABASE_URL（未设置或非 PostgreSQL 直接报错）",
     )
     parser.add_argument("--json-out", default=None, help="把构造与统计结果写成 JSON 文件")
     args = parser.parse_args(argv)
@@ -63,11 +51,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.database_url is None
         else Settings(database_url=args.database_url)
     )
-    prepare_sqlite_directory(settings.database_url)
 
     engine = build_engine(settings.database_url)
-    create_schema(engine)
     session_factory = build_session_factory(engine)
+    with engine.connect() as connection:
+        server_version = connection.execute(text("select version()")).scalar_one()
     clock = ControllableClock(ANALYSIS_TIME)
 
     with session_factory() as session:
@@ -82,6 +70,9 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = RequirementResponseStats.from_metrics(metrics).model_dump(mode="json")
 
+    print("== 数据库 ==")
+    print(server_version)
+    print("")
     print("== 构造数据（全部为虚构样例，没有任何真实企业或个人信息） ==")
     print("{:<8}{:<26}{:<13}{:<26}{:>8}".format("需求", "发布时间(UTC)", "渠道", "联系时间(UTC)", "响应小时"))
     for row in rows:

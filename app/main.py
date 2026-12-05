@@ -16,7 +16,7 @@ def create_app(
     clock: Clock | None = None,
     session_factory: sessionmaker[Session] | None = None,
 ) -> FastAPI:
-    """装配应用。测试传入 SQLite 会话工厂与可控时钟，生产走环境变量配置。"""
+    """装配应用。测试传入 PostgreSQL 会话工厂与可控时钟，生产走环境变量配置。"""
     resolved_settings = settings or Settings.from_env()
     if session_factory is None:
         engine = build_engine(resolved_settings.database_url)

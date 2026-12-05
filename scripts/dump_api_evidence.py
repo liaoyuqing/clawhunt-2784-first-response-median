@@ -1,4 +1,7 @@
-"""把两个接口的真实响应落盘成证据文件（内存库 + 构造数据，不起网络监听）。"""
+"""把两个接口的真实响应落盘成证据文件（PostgreSQL 16 库 + 构造数据，不起网络监听）。
+
+前置：DATABASE_URL 指向已执行 alembic upgrade head 的 PostgreSQL 16 库。
+"""
 from __future__ import annotations
 
 import asyncio
@@ -14,8 +17,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from app.clock import ControllableClock  # noqa: E402
 from app.config import Settings  # noqa: E402
-from app.db import build_engine, build_session_factory, create_schema  # noqa: E402
-from app.demo_data import ANALYSIS_TIME, build_demo_dataset  # noqa: E402
+from app.db import build_engine, build_session_factory  # noqa: E402
+from app.demo_data import ANALYSIS_TIME, build_demo_dataset, reset_demo_dataset  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 STATS_PATH = "/api/v1/requirements/response-stats"
@@ -39,15 +42,16 @@ def write_json(name: str, payload: object) -> Path:
 
 
 def main() -> int:
-    engine = build_engine("sqlite+pysqlite:///:memory:")
-    create_schema(engine)
+    settings = Settings.from_env()
+    engine = build_engine(settings.database_url)
     session_factory = build_session_factory(engine)
     clock = ControllableClock(ANALYSIS_TIME)
     with session_factory() as session:
+        reset_demo_dataset(session)
         build_demo_dataset(session, clock)
 
     app = create_app(
-        settings=Settings(database_url="sqlite+pysqlite:///:memory:"),
+        settings=settings,
         clock=clock,
         session_factory=session_factory,
     )

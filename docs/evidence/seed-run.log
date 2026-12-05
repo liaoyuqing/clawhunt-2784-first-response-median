@@ -1,3 +1,6 @@
+== 数据库 ==
+PostgreSQL 16.2 on x86_64-pc-mingw64, compiled by gcc.exe (x86_64-posix-seh-rev2, Built by MinGW-W64 project) 12.2.0, 64-bit
+
 == 构造数据（全部为虚构样例，没有任何真实企业或个人信息） ==
 需求      发布时间(UTC)                 渠道           联系时间(UTC)                     响应小时
 req-1   2026-03-02T09:00:00+00:00 phone        2026-03-02T10:00:00+00:00     1.00

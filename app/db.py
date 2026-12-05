@@ -1,20 +1,14 @@
-"""引擎与会话工厂。生产走 PostgreSQL 16，测试走 SQLite 等价 schema。"""
+"""引擎与会话工厂。生产与测试都走 PostgreSQL 16。"""
 from __future__ import annotations
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app.models import Base
 
 
 def build_engine(url: str) -> Engine:
-    """按连接串建引擎；SQLite 内存库用 StaticPool 保证多会话共用同一份数据。"""
-    if url.startswith("sqlite"):
-        options: dict[str, object] = {"connect_args": {"check_same_thread": False}}
-        if ":memory:" in url:
-            options["poolclass"] = StaticPool
-        return create_engine(url, **options)
+    """按 PostgreSQL 16 连接串建引擎；开启预检，避免长连接被中间件断开后失效。"""
     return create_engine(url, pool_pre_ping=True)
 
 
